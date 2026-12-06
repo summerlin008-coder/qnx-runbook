@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>QNX Runbook — QNX SDP 8.0 Diagnostics & Codelab Viewer</title>
+  <link rel="icon" type="image/jpeg" href="./assets/logo.jpg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group">
+      <img src="./assets/logo.jpg" class="brand-logo" alt="QNX Runbook emblem" />
+      <span class="brand-title">QNX Runbook</span>
+      <nav class="tab-nav" role="tablist" aria-label="Workspace Views">
+        <button type="button" class="tab-btn active" data-tab="diff" role="tab" aria-selected="true">Diff Report</button>
+        <button type="button" class="tab-btn" data-tab="linter" role="tab" aria-selected="false">.build Linter</button>
+        <button type="button" class="tab-btn" data-tab="telemetry" role="tab" aria-selected="false">Guest Telemetry</button>
+        <button type="button" class="tab-btn" data-tab="codelab" role="tab" aria-selected="false">Codelab</button>
+      </nav>
+    </div>
+    <div class="topbar-actions">
+      <span class="badge-provenance num" id="provenance-pill">CHECKING HOST</span>
+      <button type="button" class="btn btn-secondary btn-sm" id="refresh-preflight-btn">Refresh Host</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="focal-column">
+      <!-- TAB 1: DIFF REPORT -->
+      <div class="tab-panel active" id="tab-diff">
+        <div class="kpi-strip" id="kpi-strip">
+          <div class="kpi-cell"><span class="kpi-label">Before Exit</span><span class="kpi-val num status-err" id="kpi-before-exit">--</span></div>
+          <div class="kpi-cell"><span class="kpi-label">After Exit</span><span class="kpi-val num status-ok" id="kpi-after-exit">--</span></div>
+          <div class="kpi-cell"><span class="kpi-label">Active Processes</span><span class="kpi-val num" id="kpi-procs">--</span></div>
+          <div class="kpi-cell"><span class="kpi-label">Network Stack</span><span class="kpi-val num status-ok" id="kpi-iosock">--</span></div>
+          <div class="kpi-cell"><span class="kpi-label">NIC Status</span><span class="kpi-val num status-ok" id="kpi-nic">--</span></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header panel-header-nowrap">
+            <div class="panel-title-block">
+              <h1>Before / After QNX OS 8.0 QEMU Remediation Diff</h1>
+              <p class="muted num" id="target-uname-line">Loading verified QEMU guest capture...</p>
+            </div>
+            <div class="sample-buttons">
+              <button type="button" class="btn btn-secondary" id="export-md-btn">Export Markdown</button>
+              <button type="button" class="btn btn-primary" id="rerun-capture-btn">Re-Run QEMU Capture</button>
+            </div>
+          </div>
+
+          <div class="capture-status-line muted num" id="capture-status-line"></div>
+
+          <div class="diff-grid" id="diff-grid">
+            <div class="diff-pane diff-before">
+              <div class="diff-pane-head">
+                <span>Before — Broken QNX 7.1 Migration Script</span>
+                <span class="pill-fail num" id="before-exit-pill">EXIT 1</span>
+              </div>
+              <pre class="terminal-block num" id="before-excerpt"></pre>
+            </div>
+            <div class="diff-pane diff-after">
+              <div class="diff-pane-head">
+                <span>After — Repaired QNX 8.0 Script</span>
+                <span class="pill-pass num" id="after-exit-pill">EXIT 0</span>
+              </div>
+              <pre class="terminal-block num" id="after-excerpt"></pre>
+            </div>
+          </div>
+
+          <div class="lint-compare-bar" id="lint-compare-bar">
+            <span id="lint-compare-text">Loading static lint summary...</span>
+            <button type="button" class="btn btn-secondary btn-sm" id="jump-linter-btn">Inspect in .build Linter</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: .BUILD LINTER -->
+      <div class="tab-panel" id="tab-linter">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>QNX 8.0 Buildfile & Startup Diagnostic Linter</h2>
+              <p class="muted">Validates host configuration recipes against QNX SDP 8.0 rules (io-sock migration, /system/bin pathing, slogger2 ordering, serial console).</p>
+            </div>
+            <div class="sample-buttons">
+              <button type="button" class="btn btn-secondary" id="load-broken-btn">Load Broken Sample</button>
+              <button type="button" class="btn btn-secondary" id="load-fixed-btn">Load Fixed Sample</button>
+              <button type="button" class="btn btn-primary" id="run-lint-btn">Run Linter</button>
+            </div>
+          </div>
+
+          <textarea id="buildfile-editor" class="code-well" spellcheck="false" aria-label="QNX buildfile editor"></textarea>
+          <div class="lint-summary-bar" id="lint-summary">Waiting for static lint run</div>
+          <div class="findings-list" id="findings-list"></div>
+        </div>
+      </div>
+
+      <!-- TAB 3: GUEST TELEMETRY -->
+      <div class="tab-panel" id="tab-telemetry">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>QNX Guest Process Tree (pidin -f abNpJB)</h2>
+              <p class="muted">Grouped live process and thread telemetry captured from the QNX OS 8.0.0 QEMU guest.</p>
+            </div>
+            <input type="search" id="proc-search" class="input-well" placeholder="Filter processes (e.g. io-sock, slogger2)" aria-label="Filter QNX processes" />
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>PID</th>
+                  <th>Process</th>
+                  <th>Threads</th>
+                  <th>Priority</th>
+                  <th>Primary State</th>
+                </tr>
+              </thead>
+              <tbody id="pidin-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>System Logger Buffer (slog2info -S)</h2>
+              <p class="muted">Real-time severity breakdown and searchable QNX kernel/driver events.</p>
+            </div>
+            <div class="filter-pills" id="slog-filters">
+              <button type="button" class="pill-btn active" data-sev="ALL">ALL</button>
+              <button type="button" class="pill-btn" data-sev="SLOG2_ERROR">ERROR</button>
+              <button type="button" class="pill-btn" data-sev="SLOG2_NOTICE">NOTICE</button>
+              <button type="button" class="pill-btn" data-sev="SLOG2_INFO">INFO</button>
+            </div>
+          </div>
+          <div class="severity-bar" id="severity-bar"></div>
+          <pre class="terminal-block terminal-tall num" id="slog-output"></pre>
+        </div>
+
+        <div class="panel">
+          <h2>Network Interfaces (ifconfig -a)</h2>
+          <div class="iface-grid" id="iface-grid"></div>
+        </div>
+      </div>
+
+      <!-- TAB 4: CODELAB -->
+      <div class="tab-panel" id="tab-codelab">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Reproducible QNX 8.0 Codelab</h2>
+              <p class="muted">Single-source tutorial rendered directly from docs/codelab/CODELAB.md.</p>
+            </div>
+            <button type="button" class="btn btn-secondary" id="copy-codelab-btn">Copy Codelab Markdown</button>
+          </div>
+          <article class="codelab-body" id="codelab-body"></article>
+        </div>
+      </div>
+    </section>
+
+    <aside class="rail-column">
+      <div class="panel">
+        <h2>Host Preflight Matrix</h2>
+        <dl class="metric-list" id="preflight-matrix">
+          <div class="metric-row"><dt>Status</dt><dd class="num">Probing...</dd></div>
+        </dl>
+      </div>
+
+      <div class="panel">
+        <h2>Capture Integrity (SHA-256)</h2>
+        <dl class="metric-list" id="provenance-box">
+          <div class="metric-row"><dt>Mode</dt><dd class="num">Checking...</dd></div>
+        </dl>
+      </div>
+
+      <div class="panel">
+        <h2>CLI Quick Commands</h2>
+        <div class="cli-snippets" id="cli-snippets">
+          <button type="button" class="cli-chip num" data-cmd="npm run preflight">npm run preflight</button>
+          <button type="button" class="cli-chip num" data-cmd="npm run capture">npm run capture</button>
+          <button type="button" class="cli-chip num" data-cmd="npm run lint:broken">npm run lint:broken</button>
+          <button type="button" class="cli-chip num" data-cmd="npm run verify:truth">npm run verify:truth</button>
+        </div>
+        <p class="muted cli-feedback" id="cli-feedback">Click any command to copy.</p>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+# HOST CONFIG TEMPLATE — Repaired QNX SDP 8.0.2+ QEMU-friendly snippet
+# Used strictly for host-side static diagnostic testing (NOT a live QNX guest log).
+
+#ifndef __BIN_PATH__
+#define __BIN_PATH__ bin
+#endif
+
+[virtual=aarch64,bios] .bootstrap = {
+    startup-qemu-virt
+    PATH=/proc/boot:/system/__BIN_PATH__:/bin:/usr/bin
+    LD_LIBRARY_PATH=/proc/boot:/lib:/usr/lib:/lib/dll
+
+    [+script] .script = {
+        # Start system logger before drivers & network stack
+        slogger2 -s 4096
+        waitfor /dev/slog2 5
+
+        # Serial console driver for headless QEMU capture
+        devc-serpl011 -e -b115200
+        reopen /dev/ser1
+
+        display_msg "Booting QNX 8.0 diagnostic target..."
+
+        # QNX 8.0 high-performance networking stack (io-sock)
+        io-sock -m pci -d virtio-net
+        waitfor /dev/socket 5
+        ifconfig vtnet0 up
+    }
+}
+
+/system/bin/pidin = pidin
+/system/bin/slog2info = slog2info
+/system/bin/ifconfig = ifconfig

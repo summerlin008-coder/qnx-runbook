@@ -1,0 +1,25 @@
+# Licensed QNX SDP / QEMU artifacts (NEVER commit QNX SDK binaries or images)
+.qnx-artifacts/
+qnx800/
+*.run
+*.pkg
+*.exe
+*.qcow2
+*.img
+*.raw
+*.iso
+*.vmdk
+*.tar.gz
+*.tar.gz.*
+*.ifs
+*.bif
+
+# Captured runtime artifacts & environment secrets
+captures/*.live.json
+.env
+.env.*
+!.env.example
+.secrets/
+node_modules/
+dist/
+.DS_Store

@@ -1,0 +1,22 @@
+{
+  "name": "qnx-runbook",
+  "version": "0.1.0",
+  "description": "Host diagnostic CLI, deterministic before/after QEMU runbook diff viewer, and reproducible Codelab for QNX SDP 8.0",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "qnx-runbook": "./src/cli/qnx-runbook.mjs"
+  },
+  "scripts": {
+    "preflight": "node ./src/cli/qnx-runbook.mjs preflight",
+    "capture": "node ./src/cli/qnx-runbook.mjs capture",
+    "lint:broken": "node ./src/cli/qnx-runbook.mjs lint ./examples/broken-qnx8-net.build",
+    "lint:fixed": "node ./src/cli/qnx-runbook.mjs lint ./examples/fixed-qnx8-net.build",
+    "serve": "node ./src/cli/qnx-runbook.mjs serve --port 4800",
+    "test": "node --test ./tests/*.test.mjs",
+    "verify:truth": "node ./scripts/verify_truth.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

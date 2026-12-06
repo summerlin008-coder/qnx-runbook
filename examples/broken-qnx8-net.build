@@ -1,0 +1,18 @@
+# HOST CONFIG TEMPLATE — Intentionally broken QNX 7.1 -> QNX 8.0 migration snippet
+# Used strictly for host-side static diagnostic testing (NOT a live QNX guest log).
+
+[virtual=x86_64,bios] .bootstrap = {
+    startup-x86
+    PATH=/proc/boot:/system/xbin:/bin:/usr/bin
+    LD_LIBRARY_PATH=/proc/boot:/lib:/usr/lib:/system/xbin/lib
+
+    [+script] .script = {
+        display_msg "Booting broken QNX 8.0 networking template..."
+        # ERROR: Legacy QNX 7.1 networking stack (unsupported in QNX OS 8.0)
+        io-pkt-v6-hc -d e1000
+        waitfor /dev/io-net/en0 5
+        ifconfig en0 up
+    }
+}
+
+/system/xbin/myapp = ${QNX_TARGET}/x86_64/usr/bin/myapp
