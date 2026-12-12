@@ -1,5 +1,7 @@
 # QNX Runbook
 
+[Watch the demo on YouTube](https://youtu.be/PpkgkBMQQtQ)
+
 **Host-side pre-boot diagnostics, live QNX OS 8.0 QEMU serial telemetry diffing, and reproducible Codelab for QNX Software Development Platform (SDP) 8.0.**
 
 - **Devpost Hackathon Tracks**: **Best of Developer Tooling & Host Tools** + **Best Codelab / Tutorial**
