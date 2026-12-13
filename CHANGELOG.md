@@ -2,6 +2,15 @@
 
 All notable engineering iterations of **QNX Runbook** are documented here.
 
+## 2026-12-12 · Local handoff
+
+Reviewed implementation `a3f2d9dd14a911a59de4d335dd289ef52d20be0c` with Node.js 24.18.1. The changes are local. No remote release or submission update has been made.
+
+- **Recording review.** The viewer now distinguishes saved recordings from a successful capture in the current page. Refreshing the host preserves the source. The report and Markdown export check the guest transcript digests and reject inconsistent guest summaries. The timestamp uses the second capture. The original recordings are unchanged.
+- **Reproduction review.** [Quickstart](./README.md) now separates the Node-only path from the VM capture path. [Codelab](./docs/codelab/CODELAB.md) describes the shared directory and image checks, and includes the corrected serial prompt. The mobile linter controls now wrap within the panel. [Screenshots](./docs/screenshots/) cover all four tabs.
+- **Verification.** All 11 tests and `npm run verify:truth` passed. The broken sample exited 2 with two errors, five warnings and one informational finding. The repaired sample exited 0 with no findings. Local headless Chromium checked all four tabs at 1280×800, 1440×900 and 390×844, with 52 px headers, no page overflow and no console errors. Export, lint and process search worked.
+- **Scope.** A test server replayed the existing fixture and a failure response to exercise the capture button. This review did not rebuild the image or boot a new QNX guest. The SHA-256 checks cover consistency of the captured commands and script results. They do not authenticate the origin or cover timing and host lint metadata.
+
 ## v3.0.0 — GPT-6.2-Astra Architecture Hardening & 3-Pass Browser Audit
 - **Security & Linter Accuracy (`src/engine/buildfile_lint.mjs`)**: Added `redactLineSecrets()` before constructing any diagnostic excerpt so `QNX8-SEC-001` never persists secret literals; separated `[+script]` command scope from file manifest entries and added `QNX8-LOG-002` ordering check (`slogger2` before drivers).
 - **Capture Integrity (`src/engine/diff_report.mjs`, `src/host/qemu_capture.mjs`)**: Upgraded to canonical v2 SHA-256 digests (`computeCaptureDigestV2`) covering `phase`, `unameOutput`, `pidin`, `slog2info`, `ifconfig`, and `scriptRun`; replaced `pkill -x` with run-scoped `-pidfile` cleanup; tightened `FIXED_PROBE_SCRIPT` with `set -e` assertions.
