@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
+import { compareLiveCaptures } from './engine/diff_report.mjs';
 import { lintBuildfile } from './engine/buildfile_lint.mjs';
 import { runHostPreflight } from './host/preflight.mjs';
 import { runLiveQemuCapture } from './host/qemu_capture.mjs';
@@ -55,11 +57,17 @@ function loadVerifiedSession(projectRoot) {
   if (!fs.existsSync(diffPath) || !fs.existsSync(beforePath) || !fs.existsSync(afterPath)) {
     return null;
   }
-  return {
-    diff: JSON.parse(fs.readFileSync(diffPath, 'utf8')),
-    before: JSON.parse(fs.readFileSync(beforePath, 'utf8')),
-    after: JSON.parse(fs.readFileSync(afterPath, 'utf8'))
-  };
+  const diff = JSON.parse(fs.readFileSync(diffPath, 'utf8'));
+  const before = JSON.parse(fs.readFileSync(beforePath, 'utf8'));
+  const after = JSON.parse(fs.readFileSync(afterPath, 'utf8'));
+  // Recompute the guest-derived fields. File timestamps and host lint are separate metadata.
+  const expected = compareLiveCaptures(before, after);
+  for (const key of Object.keys(expected)) {
+    if (key !== 'generatedAt' && !isDeepStrictEqual(diff[key], expected[key])) {
+      throw new Error('[E_PROVENANCE_MISMATCH] Saved report differs from the guest captures.');
+    }
+  }
+  return { diff, before, after };
 }
 
 /** Build a deterministic, auditable Markdown post-mortem report from verified captures. */
@@ -74,6 +82,7 @@ export function formatMarkdownPostmortem(session) {
 - **Provenance**: \`${diff.provenance}\`
 - **Target**: \`${diff.targetUname}\`
 - **Transport**: \`${after.provenance?.transport || 'QEMU serial stdio'}\`
+- **Guest capture completed**: \`${after.capturedAt || 'unavailable'}\`
 - **Generated At**: \`${diff.generatedAt}\`
 - **Before SHA-256**: \`${before.provenance?.sha256}\`
 - **After SHA-256**: \`${after.provenance?.sha256}\`
@@ -125,19 +134,22 @@ export function createRequestHandler(projectRoot = defaultRoot) {
       return sendJson(res, 200, runHostPreflight(projectRoot));
     }
 
-    if (req.method === 'GET' && reqUrl.pathname === '/api/live-report') {
-      const session = loadVerifiedSession(projectRoot);
-      if (!session) {
-        return sendJson(res, 200, { locked: true, provenance: 'GUEST_CAPTURE_LOCKED' });
+    if (req.method === 'GET' && ['/api/live-report', '/api/export/markdown'].includes(reqUrl.pathname)) {
+      let session;
+      try {
+        session = loadVerifiedSession(projectRoot);
+      } catch (err) {
+        const error = err.message.startsWith('[E_PROVENANCE')
+          ? err.message : '[E_PROVENANCE_LOCKED] Cannot read the recorded session.';
+        return sendJson(res, 409, { locked: true, error });
       }
-      return sendJson(res, 200, { locked: false, ...session });
-    }
-
-    if (req.method === 'GET' && reqUrl.pathname === '/api/export/markdown') {
-      const session = loadVerifiedSession(projectRoot);
+      const isReport = reqUrl.pathname === '/api/live-report';
       if (!session) {
-        return sendJson(res, 409, { error: 'GUEST_CAPTURE_LOCKED: No verified QNX session available to export.' });
+        return sendJson(res, isReport ? 200 : 409, {
+          locked: true, provenance: 'GUEST_CAPTURE_LOCKED', error: 'No verified QNX session available.'
+        });
       }
+      if (isReport) return sendJson(res, 200, { locked: false, ...session });
       const markdown = formatMarkdownPostmortem(session);
       res.writeHead(200, {
         'Content-Type': 'text/markdown; charset=utf-8',

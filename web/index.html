@@ -20,7 +20,7 @@
       </nav>
     </div>
     <div class="topbar-actions">
-      <span class="badge-provenance num" id="provenance-pill">CHECKING HOST</span>
+      <span class="badge-provenance num" id="provenance-pill" role="status">Checking session</span>
       <button type="button" class="btn btn-secondary btn-sm" id="refresh-preflight-btn">Refresh Host</button>
     </div>
   </header>
@@ -44,25 +44,25 @@
               <p class="muted num" id="target-uname-line">Loading verified QEMU guest capture...</p>
             </div>
             <div class="sample-buttons">
-              <button type="button" class="btn btn-secondary" id="export-md-btn">Export Markdown</button>
-              <button type="button" class="btn btn-primary" id="rerun-capture-btn">Re-Run QEMU Capture</button>
+              <button type="button" class="btn btn-secondary" id="export-md-btn" disabled>Export Markdown</button>
+              <button type="button" class="btn btn-primary" id="rerun-capture-btn" disabled>Re-Run QEMU Capture</button>
             </div>
           </div>
 
-          <div class="capture-status-line muted num" id="capture-status-line"></div>
+          <div class="capture-status-line muted num" id="capture-status-line" role="status"></div>
 
           <div class="diff-grid" id="diff-grid">
             <div class="diff-pane diff-before">
               <div class="diff-pane-head">
                 <span>Before — Broken QNX 7.1 Migration Script</span>
-                <span class="pill-fail num" id="before-exit-pill">EXIT 1</span>
+                <span class="pill-fail num" id="before-exit-pill">—</span>
               </div>
               <pre class="terminal-block num" id="before-excerpt"></pre>
             </div>
             <div class="diff-pane diff-after">
               <div class="diff-pane-head">
                 <span>After — Repaired QNX 8.0 Script</span>
-                <span class="pill-pass num" id="after-exit-pill">EXIT 0</span>
+                <span class="pill-pass num" id="after-exit-pill">—</span>
               </div>
               <pre class="terminal-block num" id="after-excerpt"></pre>
             </div>
@@ -102,7 +102,7 @@
           <div class="panel-header">
             <div>
               <h2>QNX Guest Process Tree (pidin -f abNpJB)</h2>
-              <p class="muted">Grouped live process and thread telemetry captured from the QNX OS 8.0.0 QEMU guest.</p>
+              <p class="muted">Processes and threads in the selected QNX guest capture.</p>
             </div>
             <input type="search" id="proc-search" class="input-well" placeholder="Filter processes (e.g. io-sock, slogger2)" aria-label="Filter QNX processes" />
           </div>
@@ -126,7 +126,7 @@
           <div class="panel-header">
             <div>
               <h2>System Logger Buffer (slog2info -S)</h2>
-              <p class="muted">Real-time severity breakdown and searchable QNX kernel/driver events.</p>
+              <p class="muted">Filter captured QNX kernel and driver messages by severity.</p>
             </div>
             <div class="filter-pills" id="slog-filters">
               <button type="button" class="pill-btn active" data-sev="ALL">ALL</button>

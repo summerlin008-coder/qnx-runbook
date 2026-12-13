@@ -2,14 +2,16 @@
 
 - **Hackathon Tracks**: Devpost QNX Global Hackathon — **Best Codelab / Tutorial** + **Best of Developer Tooling & Host Tools**
 - **Target OS**: QNX Software Development Platform (SDP) 8.0 (`QNX qnx-runbook 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64`)
-- **Estimated Time**: 20 minutes
-- **Verification Provenance**: Every QNX guest output in Steps 3–5 below is verbatim from a live `qemu-system-x86_64` serial capture (`LIVE_QNX_QEMU_CAPTURE`, SHA-256 consistency-checked in `data/verified-session/`). In Step 4, both the legacy QNX 7.1 probe script (`Before`, exit `1`) and the repaired QNX 8.0 probe script (`After`, exit `0`) are executed against the live QNX 8.0.0 target to verify script/probe migration alongside host `.build` lint remediation.
+- **Estimated time** is 20 minutes with a prepared image. Installing the SDK and preparing the VM take additional time.
+- **Source of the transcripts** is a QNX 8.0.0 guest under QEMU. Both probes run during the same boot. Static checks on the two example buildfiles run separately on the host.
+
+For a review using only Node.js 20 or newer and npm, run `npm test` and `npm run serve` from the repository root. Follow Steps 2 and 5 with the recorded session in `data/verified-session/`. To generate a fresh recording, complete all steps.
 
 ---
 
 ## What You Will Learn
 
-1. Verify host readiness and run QNX SDP 8.0 Linux host tools (`qnxsoftwarecenter_clt`, `mkqnximage`) both natively on x86_64 Linux and from Apple Silicon macOS using an isolated Lima `vz` + `amd64` binfmt bridge.
+1. Check host readiness and prepare a QNX SDP 8.0 image in a Linux x86_64 build environment for the Lima runner.
 2. Catch breaking QNX 7.1 to QNX 8.0 migration errors (`io-pkt` to `io-sock`, SDP 8.0.2+ `/system/xbin` to `/system/bin`, `slogger2` ordering, serial driver setup) before booting QEMU.
 3. Build and boot a compact (~150 MB) QNX OS 8.0 QEMU target using `mkqnximage --type=qemu --arch=x86_64 --build`.
 4. Trigger a controlled legacy configuration failure on the live QNX 8.0 guest, capture verbatim `uname -a`, `pidin -f abNpJB`, `slog2info -S`, and `ifconfig -a` telemetry, apply the remediation, re-run, and export a cryptographic before/after post-mortem report.
@@ -18,7 +20,7 @@
 
 ## Step 1: Host Preflight & QNX SDP 8.0 Environment
 
-Clone the repository and run the host preflight check:
+From the repository root, check which tools are available. If no image has been staged yet, the gate may report a locked state. Repeat this check after Step 3.
 
 ```bash
 npm run preflight
@@ -66,10 +68,16 @@ Result: `Counts: 0 error(s), 0 warning(s), 0 info` (`Passed: true`).
 
 ## Step 3: Build a Compact QNX OS 8.0 QEMU Target
 
-Using official QNX SDP 8.0 `mkqnximage`, generate a reproducible x86_64 target (~150 MB `disk-qemu`, ~11 MB `ifs.bin`) without needing a 47 GB desktop disk image:
+### Prepare the shared image directory
+
+The runner invokes `limactl shell qnx-host`. The Ubuntu 24.04 VM needs `qemu-system-x86_64` and access to the host checkout’s `.qnx-artifacts` directory at `/qnx-artifacts` through a shared mount or a symlink to that mount. The Linux x86_64 build environment needs the same directory at the same path. The tested Apple Silicon setup used an amd64 container inside the VM for the SDK tools.
+
+With a licensed QNX SDP 8.0 installation at `/qnx-artifacts/qnx800`, run the following commands from a Bash shell in that Linux build environment.
 
 ```bash
 source /qnx-artifacts/qnx800/qnxsdp-env.sh
+mkdir -p /qnx-artifacts/qemu-image/x86_64-runbook
+cd /qnx-artifacts/qemu-image/x86_64-runbook
 mkqnximage --type=qemu --arch=x86_64 --hostname=qnx-runbook --build
 ```
 
@@ -78,11 +86,29 @@ Key generated boot components inspected in `output/build/startup.sh`:
 - `devc-ser8250 -e` + `on -d -t /dev/ser1 ksh -l`
 - `io-sock -m phy -m pci -m usb -d vtnet_pci`
 
+### Verify both sides of the mount
+
+Back in the repository root on the host, check that all three files are nonempty on both sides. Keep the VMDK descriptor beside its backing disk. Keep SDK and image files outside Git.
+
+```bash
+npm run preflight
+(
+  set -e
+  for file in ifs.bin disk-qemu.vmdk disk-qemu; do
+    test -s ".qnx-artifacts/qemu-image/x86_64-runbook/output/$file"
+    limactl shell qnx-host test -s "/qnx-artifacts/qemu-image/x86_64-runbook/output/$file"
+    echo "Checked $file on host and VM"
+  done
+)
+```
+
+Continue when you see three confirmations. If a check fails, verify the selected image directory, the shared mount and the VM name before proceeding.
+
 ---
 
 ## Step 4: Execute the Live Before / Fix / After Drill on QNX 8.0 QEMU
 
-Run the automated serial runbook capture pipeline:
+From the host repository root, boot the prepared image and run both probes. This command replaces the three JSON files in `data/verified-session/`. Save a copy first if you want to retain your current recording.
 
 ```bash
 npm run capture
@@ -103,12 +129,12 @@ Checking legacy en0 interface...
 
 ### 4B. After (Repaired QNX 8.0 Script — Exit Code `0`)
 
-Applying the `io-sock` and `/system/bin` fixes from Step 2 and re-running inside the live QNX 8.0 guest yields:
+The second probe in the same guest uses `/system/bin`, checks for the `io-sock` and `slogger2` processes, and tests the `vtnet0` link. The following output comes from the recorded session. Process IDs and addresses can vary.
 
 ```text
 Verifying QNX 8.0 /system/bin toolchain...
 /dev/slog  /dev/socket  /system/bin
-Verifying io-sock process & vtnet0 interface...
+Verifying io-sock, slogger2, and vtnet0 active link...
    16387 slogger2          
    49157 devc-ser8250      
   163853 io-sock           
@@ -136,15 +162,16 @@ Saved verified session to data/verified-session/
 
 ## Step 5: Inspect Telemetry & Export the Post-Mortem Report
 
-Launch the local Runbook Post-Mortem Viewer:
+If the viewer is already running, reload it to read the latest saved session. Otherwise start the local viewer from the repository root.
 
 ```bash
 npm run serve
 ```
 
-Open `http://127.0.0.1:4800/` to inspect:
+Open `http://127.0.0.1:4800/`. The badge says **Recorded QNX 8.0.0 session** when reading saved files. Only a successful **Re-Run QEMU Capture** in this page changes it to **Captured this session**. The capture timestamp identifies when the second probe finished. **Refresh Host** checks local tools without changing the source of the guest data.
+
 1. **Diff Report**: Side-by-side Before/After guest stdout/stderr and one-click `Export Markdown`.
-2. **Guest Telemetry**: Searchable `pidin -f abNpJB` process table (`17` live QNX processes), severity-filtered `slog2info -S` logs (`io_sock.163853`, `dhcpcd`, `io_usb_otg`), and `ifconfig -a` interface cards.
+2. **Guest Telemetry**: Searchable `pidin -f abNpJB` process table (`17` process names in the recording), severity-filtered `slog2info -S` logs (`io_sock.163853`, `dhcpcd`, `io_usb_otg`), and `ifconfig -a` interface cards.
 3. **Truth & License Verification**: Confirm zero synthetic outputs and zero leaked SDK binaries before committing:
 
 ```bash

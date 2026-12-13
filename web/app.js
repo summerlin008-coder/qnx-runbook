@@ -1,3 +1,5 @@
+import { describeSession } from './session.js';
+
 const provenancePill = document.getElementById('provenance-pill');
 const preflightMatrix = document.getElementById('preflight-matrix');
 const provenanceBox = document.getElementById('provenance-box');
@@ -27,7 +29,6 @@ const ifaceGrid = document.getElementById('iface-grid');
 const codelabBody = document.getElementById('codelab-body');
 
 let samplesCache = {};
-let liveSession = null;
 let parsedProcs = [];
 let slogLines = [];
 let activeSev = 'ALL';
@@ -68,15 +69,13 @@ function renderMetricRows(container, rows) {
 
 function renderPreflight(data) {
   const shortHost = `${data.host.platform}/${data.host.arch}`;
-  provenancePill.textContent = liveSession && !liveSession.locked
-    ? `LIVE QNX 8.0.0 QEMU (${shortHost})`
-    : `${data.provenance} (${shortHost})`;
-
+  const qemu = data.toolchain.qemuX86;
+  const qemuVersion = qemu.version?.match(/version ([\d.]+)/)?.[1];
   renderMetricRows(preflightMatrix, [
     ['Host OS / CPU', shortHost],
-    ['QEMU x86_64', data.toolchain.qemuX86.installed ? 'Ready (8.2.2)' : 'Missing', data.toolchain.qemuX86.installed],
+    ['QEMU x86_64', qemu.installed ? (qemuVersion || 'Detected') : 'Missing', qemu.installed],
     ['Lima qnx-host VM', data.toolchain.qnxHostVm?.running ? 'Running' : 'Offline', Boolean(data.toolchain.qnxHostVm?.running)],
-    ['QSC 2.0.4 CLI', data.toolchain.qnxHostVm?.qscNativeReady ? 'Ready' : 'Missing', Boolean(data.toolchain.qnxHostVm?.qscNativeReady)],
+    ['QSC CLI', data.toolchain.qnxHostVm?.qscNativeReady ? 'Ready' : 'Missing', Boolean(data.toolchain.qnxHostVm?.qscNativeReady)],
     ['QNX SDP 8.0', data.qnx.qnxRootPresent ? 'Installed' : 'Missing', data.qnx.qnxRootPresent],
     ['Gate Status', data.gate.guestUnlocked ? 'UNLOCKED' : data.gate.status, data.gate.guestUnlocked]
   ]);
@@ -120,40 +119,48 @@ function renderSlog() {
   slogOutput.textContent = filtered.join('\n') || 'No matching slog2info entries.';
 }
 
-function renderLiveReport(session) {
-  liveSession = session;
-  if (!session || session.locked) {
-    targetUnameLine.textContent = 'Guest capture locked — run npm run capture to populate live QNX 8.0 telemetry.';
-    beforeExcerptEl.textContent = 'No live capture available.';
-    afterExcerptEl.textContent = 'No live capture available.';
-    renderMetricRows(provenanceBox, [['Status', 'GUEST_CAPTURE_LOCKED', false]]);
+function renderReport(session, options) {
+  const { label, timestamp } = describeSession(session, options);
+  provenancePill.textContent = label;
+  const locked = !session || session.locked;
+  document.getElementById('export-md-btn').disabled = locked;
+  if (locked) {
+    targetUnameLine.textContent = session?.error || 'No verified QNX guest capture available.';
+    beforeExcerptEl.textContent = afterExcerptEl.textContent = 'Restore the recorded files or run a fresh capture.';
+    lintCompareText.textContent = 'Guest comparison unavailable. The host linter still works.';
+    renderMetricRows(provenanceBox, [['Status', label, false]]);
     return;
   }
 
   const { diff, before, after } = session;
-  targetUnameLine.textContent = `Target: ${diff.targetUname} | Captured: ${new Date(diff.generatedAt).toLocaleString()}`;
+  const captureTime = timestamp ? new Date(timestamp).toISOString().slice(0, 19).replace('T', ' ') + ' UTC' : 'unavailable';
+  targetUnameLine.textContent = `Target: ${diff.targetUname} | Captured: ${captureTime}`;
+  targetUnameLine.title = timestamp || '';
 
-  const bExit = diff.scriptComparison?.beforeExitCode ?? 1;
-  const aExit = diff.scriptComparison?.afterExitCode ?? 0;
+  const bExit = diff.scriptComparison?.beforeExitCode ?? '—';
+  const aExit = diff.scriptComparison?.afterExitCode ?? '—';
   kpiBeforeExit.textContent = `EXIT ${bExit}`;
   kpiAfterExit.textContent = `EXIT ${aExit}`;
   kpiProcs.textContent = String(diff.processes?.afterCount ?? '--');
   const hasIosock = /io-sock/.test(after.commands?.pidin || '');
   kpiIosock.textContent = hasIosock ? 'io-sock' : 'MISSING';
   const vtnet = (diff.interfaces?.after || []).find((i) => i.name === 'vtnet0');
-  kpiNic.textContent = vtnet ? 'vtnet0 UP' : 'DOWN';
+  kpiNic.textContent = vtnet?.flags.includes('UP') ? 'vtnet0 UP' : 'DOWN';
 
   beforeExitPill.textContent = `EXIT ${bExit}`;
   afterExitPill.textContent = `EXIT ${aExit}`;
   beforeExcerptEl.textContent = diff.scriptComparison?.beforeExcerpt || '';
   afterExcerptEl.textContent = diff.scriptComparison?.afterExcerpt || '';
 
-  const brokenCnt = diff.hostLint?.broken?.counts || { error: 0, warning: 0, info: 0 };
-  const fixedCnt = diff.hostLint?.fixed?.counts || { error: 0, warning: 0, info: 0 };
-  lintCompareText.textContent = `Host Static Remediation: broken-qnx8-net.build (${brokenCnt.error} errors, ${brokenCnt.warning} warnings) resolved to fixed-qnx8-net.build (${fixedCnt.error} errors, ${fixedCnt.warning} warnings).`;
+  const brokenCnt = diff.hostLint?.broken?.counts;
+  const fixedCnt = diff.hostLint?.fixed?.counts;
+  lintCompareText.textContent = brokenCnt && fixedCnt
+    ? `Host lint · Broken sample: ${brokenCnt.error} errors, ${brokenCnt.warning} warnings. Fixed sample: ${fixedCnt.error} errors, ${fixedCnt.warning} warnings.`
+    : 'No host lint summary saved. Run each sample in the linter.';
 
   renderMetricRows(provenanceBox, [
-    ['Provenance', diff.provenance, true],
+    ['Source', label],
+    ['Captured', captureTime],
     ['Transport', 'QEMU /dev/ser1', true],
     ['Before SHA-256', (before.provenance?.sha256 || '').slice(0, 16) + '...'],
     ['After SHA-256', (after.provenance?.sha256 || '').slice(0, 16) + '...'],
@@ -252,9 +259,17 @@ async function loadPreflight() {
   renderPreflight(await res.json());
 }
 
-async function loadLiveReport() {
-  const res = await fetch('/api/live-report');
-  renderLiveReport(await res.json());
+async function loadReport() {
+  try {
+    const res = await fetch('/api/live-report');
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    renderReport(data);
+  } catch (err) {
+    renderReport({ locked: true, error: err.message });
+  } finally {
+    document.getElementById('rerun-capture-btn').disabled = false;
+  }
 }
 
 async function loadSamples() {
@@ -311,9 +326,9 @@ document.getElementById('rerun-capture-btn').addEventListener('click', async (ev
   try {
     const res = await fetch('/api/capture', { method: 'POST' });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Capture failed');
-    renderLiveReport(data);
-    captureStatusLine.textContent = `Live QEMU capture updated at ${new Date().toLocaleTimeString()}.`;
+    if (!res.ok || data.locked || !data.after || !data.diff) throw new Error(data.error || 'Capture failed');
+    renderReport(data, { capturedNow: true });
+    captureStatusLine.textContent = 'Capture complete. Reloading this page will open the saved recording.';
   } catch (err) {
     captureStatusLine.textContent = `Capture error: ${err.message}`;
   } finally {
@@ -342,5 +357,5 @@ document.getElementById('copy-codelab-btn').addEventListener('click', async () =
   await navigator.clipboard?.writeText(codelabRaw).catch(() => {});
 });
 
-await loadLiveReport();
+await loadReport();
 await Promise.all([loadPreflight(), loadSamples(), loadCodelab()]);

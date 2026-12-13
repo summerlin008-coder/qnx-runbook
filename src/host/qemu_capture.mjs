@@ -181,7 +181,10 @@ export async function runLiveQemuCapture(projectRoot = process.cwd(), { timeoutM
 
     const beforeBundle = await captureBundle('before_broken', BROKEN_PROBE_SCRIPT);
     const afterBundle = await captureBundle('after_fixed', FIXED_PROBE_SCRIPT);
-    const diffReport = compareLiveCaptures(beforeBundle, afterBundle);
+    const diffReport = {
+      ...compareLiveCaptures(beforeBundle, afterBundle),
+      hostLint: { broken: brokenLint, fixed: fixedLint }
+    };
 
     const capturesDir = path.join(projectRoot, 'captures');
     const verifiedDir = path.join(projectRoot, 'data', 'verified-session');
@@ -195,7 +198,7 @@ export async function runLiveQemuCapture(projectRoot = process.cwd(), { timeoutM
     fs.writeFileSync(path.join(verifiedDir, 'after.verified.json'), JSON.stringify(afterBundle, null, 2));
     fs.writeFileSync(
       path.join(verifiedDir, 'diff.verified.json'),
-      JSON.stringify({ ...diffReport, hostLint: { broken: brokenLint, fixed: fixedLint } }, null, 2)
+      JSON.stringify(diffReport, null, 2)
     );
 
     return {
